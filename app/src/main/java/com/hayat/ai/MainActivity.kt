@@ -6,32 +6,46 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("hayat", MODE_PRIVATE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
+            setPadding(48, 96, 48, 48)
         }
-        val title = TextView(this).apply {
-            text = "Hayat AI - Stage 1"
-            textSize = 24f
-            gravity = Gravity.CENTER
+        val title = TextView(this).apply { text = "Hayat AI - Stage 2"; textSize = 24f }
+        val keyBox = EditText(this).apply {
+            hint = "Gemini API key yahan paste karo"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(prefs.getString("key", ""))
         }
+        val modelBox = EditText(this).apply {
+            hint = "Model ka naam"
+            setText(prefs.getString("model", "gemini-4-hydrogen"))
+        }
+        val save = Button(this).apply { text = "Save" }
         val start = Button(this).apply { text = "Hayat ko bulao" }
+        val chat = Button(this).apply { text = "Chat kholo" }
         val stop = Button(this).apply { text = "Hayat ko hatao" }
-        root.addView(title)
-        root.addView(start)
-        root.addView(stop)
-        setContentView(root)
+        for (v in listOf(title, keyBox, modelBox, save, start, chat, stop)) root.addView(v)
+        setContentView(ScrollView(this).apply { addView(root) })
 
+        save.setOnClickListener {
+            prefs.edit()
+                .putString("key", keyBox.text.toString().trim())
+                .putString("model", modelBox.text.toString().trim())
+                .apply()
+            Toast.makeText(this, "Save ho gaya", Toast.LENGTH_SHORT).show()
+        }
         start.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Pehle 'Display over other apps' ON karo", Toast.LENGTH_LONG).show()
@@ -43,6 +57,7 @@ class MainActivity : Activity() {
                 startForegroundService(Intent(this, FloatService::class.java))
             }
         }
+        chat.setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
         stop.setOnClickListener { stopService(Intent(this, FloatService::class.java)) }
     }
 }

@@ -11,17 +11,10 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.ImageView
-import android.widget.Toast
 
 class FloatService : Service() {
     private var wm: WindowManager? = null
     private var girl: ImageView? = null
-    private val lines = listOf(
-        "Hi! Main Hayat hoon 😊",
-        "Kaise ho? Aaj ka din kaisa gaya?",
-        "Main yahin hoon, bolo kya chahiye!",
-        "Aapse baat karke accha lagta hai 💙"
-    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,7 +56,7 @@ class FloatService : Service() {
                     if (moved) { p.x = px + dx; p.y = py + dy; wm?.updateViewLayout(v, p) }
                 }
                 MotionEvent.ACTION_UP -> if (!moved) {
-                    Toast.makeText(this, lines.random(), Toast.LENGTH_SHORT).show()
+                    startActivity(Intent(this, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
             true
