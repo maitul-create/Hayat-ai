@@ -22,7 +22,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 96, 48, 48)
         }
-        val title = TextView(this).apply { text = "Hayat AI - Stage 2"; textSize = 24f }
+        val title = TextView(this).apply { text = "Hayat AI - Stage 3"; textSize = 24f }
         val keyBox = EditText(this).apply {
             hint = "Gemini API key yahan paste karo"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -36,7 +36,11 @@ class MainActivity : Activity() {
         val start = Button(this).apply { text = "Hayat ko bulao" }
         val chat = Button(this).apply { text = "Chat kholo" }
         val stop = Button(this).apply { text = "Hayat ko hatao" }
-        for (v in listOf(title, keyBox, modelBox, save, start, chat, stop)) root.addView(v)
+        val access = Button(this).apply { text = "Notification access kholo" }
+        val tog = Button(this).apply {
+            text = if (prefs.getBoolean("notif_on", true)) "Notification bolna: ON" else "Notification bolna: OFF"
+        }
+        for (v in listOf(title, keyBox, modelBox, save, start, chat, access, tog, stop)) root.addView(v)
         setContentView(ScrollView(this).apply { addView(root) })
 
         save.setOnClickListener {
@@ -59,5 +63,11 @@ class MainActivity : Activity() {
         }
         chat.setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
         stop.setOnClickListener { stopService(Intent(this, FloatService::class.java)) }
+        access.setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        tog.setOnClickListener {
+            val on = !prefs.getBoolean("notif_on", true)
+            prefs.edit().putBoolean("notif_on", on).apply()
+            tog.text = if (on) "Notification bolna: ON" else "Notification bolna: OFF"
+        }
     }
 }

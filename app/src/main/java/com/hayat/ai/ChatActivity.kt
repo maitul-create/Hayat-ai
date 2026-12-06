@@ -97,18 +97,28 @@ class ChatActivity : Activity(), TextToSpeech.OnInitListener {
                 val body = JSONObject()
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", contents)
-                val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                    .openConnection() as HttpURLConnection
-                c.requestMethod = "POST"
-                c.connectTimeout = 20000
-                c.readTimeout = 40000
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.setRequestProperty("x-goog-api-key", key)
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
-                val code = c.responseCode
-                val resp = (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText()
-                if (code != 200) throw Exception("HTTP $code: " + resp.take(250))
+                var resp = ""
+                var attempt = 0
+                while (true) {
+                    attempt++
+                    val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                        .openConnection() as HttpURLConnection
+                    c.requestMethod = "POST"
+                    c.connectTimeout = 20000
+                    c.readTimeout = 40000
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.setRequestProperty("x-goog-api-key", key)
+                    c.outputStream.use { it.write(body.toString().toByteArray()) }
+                    val code = c.responseCode
+                    resp = (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText()
+                    if (code == 200) break
+                    if ((code == 503 || code == 429 || code == 500) && attempt < 3) {
+                        Thread.sleep(2000L * attempt)
+                        continue
+                    }
+                    throw Exception("HTTP $code: " + resp.take(250))
+                }
                 val parts = JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts")
                 val sb = StringBuilder()
