@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.SweepGradient
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.abs
@@ -89,6 +90,7 @@ class RingView(ctx: Context, private val color: Int, private val mode: Int) : Vi
         val r = min(cx, cy) - 6f * d
         val rect = RectF(cx - r, cy - r, cx + r, cy + r)
         p.color = color
+        p.shader = null
         when (mode) {
             0 -> {
                 p.strokeWidth = 3f * d
@@ -98,6 +100,16 @@ class RingView(ctx: Context, private val color: Int, private val mode: Int) : Vi
             1 -> {
                 p.strokeWidth = 1.5f * d
                 p.pathEffect = DashPathEffect(floatArrayOf(4f * d, 8f * d), 0f)
+                c.drawCircle(cx, cy, r, p)
+            }
+            3 -> {
+                p.strokeWidth = 5f * d
+                p.pathEffect = null
+                p.shader = SweepGradient(
+                    cx, cy,
+                    intArrayOf(0xFFF472B6.toInt(), 0xFF8B5CF6.toInt(), 0xFF60A5FA.toInt(), 0xFFF472B6.toInt()),
+                    null
+                )
                 c.drawCircle(cx, cy, r, p)
             }
             else -> {

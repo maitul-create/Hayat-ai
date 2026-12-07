@@ -15,14 +15,9 @@ import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
 
-class ListenService : Service(), TextToSpeech.OnInitListener {
+class ListenService : Service() {
     private var rec: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var speaking = false
     private var wl: PowerManager.WakeLock? = null
     private val h = Handler(Looper.getMainLooper())
@@ -42,7 +37,6 @@ class ListenService : Service(), TextToSpeech.OnInitListener {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
         startForeground(2, n)
-        if (tts == null) tts = TextToSpeech(this, this)
         if (wl == null) {
             wl = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hayat:listen")
@@ -50,17 +44,6 @@ class ListenService : Service(), TextToSpeech.OnInitListener {
         }
         h.post { startListen() }
         return START_STICKY
-    }
-
-    override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-        tts?.language = Locale("en", "IN")
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { resume() }
-            override fun onError(utteranceId: String?) { resume() }
-        })
-        ttsReady = true
     }
 
     private fun resume() {
@@ -115,35 +98,38 @@ class ListenService : Service(), TextToSpeech.OnInitListener {
         history.add("user" to cmd)
         val snap = history.toList()
         Thread {
-            var reply: String
+            var raw = ""
             var ok = true
             try {
-                reply = Brain.reply(this, snap)
+                raw = Brain.reply(this, snap)
             } catch (e: Exception) {
                 ok = false
-                reply = "Boss, abhi thodi dikkat aa rahi hai. Thodi der baad try karo."
+                raw = "Boss, abhi thodi dikkat aa rahi hai. Thodi der baad try karo."
             }
+            val sayText = Actions.strip(raw)
             h.post {
-                if (ok) history.add("model" to reply) else history.removeAt(history.size - 1)
-                say(reply)
+                if (ok) {
+                    history.add("model" to sayText)
+                    Actions.run(this, raw)
+                } else {
+                    history.removeAt(history.size - 1)
+                }
+                say(sayText)
             }
         }.start()
     }
 
     private fun say(s: String) {
         speaking = true
-        if (!ttsReady) {
-            speaking = false
-            h.postDelayed({ startListen() }, 500)
-            return
-        }
-        tts?.speak(s, TextToSpeech.QUEUE_FLUSH, null, "u")
+        Thread {
+            Voice.speak(this, s)
+            h.post { resume() }
+        }.start()
     }
 
     override fun onDestroy() {
         h.removeCallbacksAndMessages(null)
         rec?.destroy()
-        tts?.shutdown()
         if (wl?.isHeld == true) wl?.release()
         super.onDestroy()
     }

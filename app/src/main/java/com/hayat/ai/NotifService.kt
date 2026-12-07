@@ -25,7 +25,8 @@ class NotifService : NotificationListenerService() {
     private val skip = setOf("android", "com.android.systemui", "com.hayat.ai")
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!getSharedPreferences("hayat", MODE_PRIVATE).getBoolean("notif_on", true)) return
+        val prefs = getSharedPreferences("hayat", MODE_PRIVATE)
+        if (!prefs.getBoolean("notif_on", true)) return
         if (sbn.packageName in skip) return
         val n = sbn.notification
         if (sbn.isOngoing || (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
@@ -48,5 +49,15 @@ class NotifService : NotificationListenerService() {
         val line = if (isOtp) "$time $app: OTP wala message (chhupa diya)"
         else "$time $app: $title - $text".take(200)
         NotifStore.add(line)
+
+        // Sirf wahi apps bolengi jo Settings mein 'announce' list mein hain
+        val ann = (prefs.getString("announce", "") ?: "").lowercase()
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (ann.isNotEmpty() && ann.any { app.lowercase().contains(it) }) {
+            val say = if (isOtp) "Boss, $app par OTP wala message aaya hai."
+            else "Boss, $app par $title ka message aaya hai. $text".take(300)
+            val ctx = applicationContext
+            Thread { Voice.speak(ctx, say) }.start()
+        }
     }
 }

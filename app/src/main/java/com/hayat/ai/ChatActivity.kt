@@ -1,97 +1,263 @@
 package com.hayat.ai
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
-import android.widget.Button
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
-import java.util.Locale
+import java.io.ByteArrayOutputStream
 
-class ChatActivity : Activity(), TextToSpeech.OnInitListener {
-    private lateinit var log: TextView
+class ChatActivity : Activity() {
+    private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
-    private var tts: TextToSpeech? = null
+    private lateinit var status: TextView
     private val history = ArrayList<Pair<String, String>>()
+
+    private fun c(hex: String) = Color.parseColor(hex)
+    private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
+
+    private fun box(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), stroke)
+    }
+
+    private fun bubble(text: String, mine: Boolean): TextView {
+        val t = TextView(this).apply {
+            this.text = text
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+            background = box(
+                if (mine) c("#6D4AFF") else c("#1B1535"),
+                if (mine) c("#8B5CF6") else c("#2E2460"),
+                18
+            )
+        }
+        val lp = LinearLayout.LayoutParams(-2, -2).apply {
+            topMargin = dp(6)
+            gravity = if (mine) Gravity.END else Gravity.START
+        }
+        list.addView(t, lp)
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        return t
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 72, 24, 24) }
-        log = TextView(this).apply { textSize = 17f; text = "Hayat: Hi boss! Bolo, kya baat karni hai?\n\n" }
-        scroll = ScrollView(this).apply { addView(log) }
+        window.statusBarColor = c("#07041A")
+        window.navigationBarColor = c("#0E0830")
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(c("#07041A"), c("#0E0830"))
+            )
+        }
+        val header = FrameLayout(this)
+        val back = TextView(this).apply {
+            text = "\u2190"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = box(c("#120C2B"), c("#2E2460"), 14)
+            setOnClickListener { finish() }
+        }
+        header.addView(back, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START or Gravity.CENTER_VERTICAL))
+        val tcol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        tcol.addView(TextView(this).apply {
+            text = "HAYAT"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.25f
+        })
+        tcol.addView(TextView(this).apply {
+            text = "online"
+            textSize = 10f
+            setTextColor(c("#9A93C4"))
+            gravity = Gravity.CENTER
+        })
+        header.addView(tcol, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(52)))
+
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll = ScrollView(this).apply { addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        input = EditText(this).apply { hint = "Yahan likho" }
-        val mic = Button(this).apply { text = "Mic" }
-        val send = Button(this).apply { text = "Bhejo" }
-        row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(mic)
-        row.addView(send)
-        root.addView(row)
+
+        status = TextView(this).apply {
+            textSize = 11f
+            setTextColor(c("#9A93C4"))
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        root.addView(status)
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = box(c("#120C2B"), c("#3B2A7A"), 28)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val attach = TextView(this).apply {
+            text = "\uD83D\uDCCE"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setOnClickListener {
+                startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 11)
+            }
+        }
+        input = EditText(this).apply {
+            hint = "Hayat se baat karo..."
+            setHintTextColor(c("#9A93C4"))
+            setTextColor(Color.WHITE)
+            background = null
+            textSize = 15f
+            maxLines = 3
+            imeOptions = EditorInfo.IME_ACTION_SEND
+        }
+        val mic = TextView(this).apply {
+            text = "\uD83C\uDF99"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(c("#7C3AED"))
+            }
+            setOnClickListener { listen() }
+        }
+        val sendBtn = TextView(this).apply {
+            text = "\u27A4"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = box(c("#7C3AED"), c("#7C3AED"), 16)
+            setOnClickListener { send(input.text.toString(), null) }
+        }
+        bar.addView(attach, LinearLayout.LayoutParams(dp(40), dp(40)))
+        bar.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(mic, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(6) })
+        bar.addView(sendBtn, LinearLayout.LayoutParams(dp(52), dp(44)))
+        root.addView(bar, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
 
-        send.setOnClickListener { send(input.text.toString()) }
-        mic.setOnClickListener {
-            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            try { startActivityForResult(i, 10) }
-            catch (e: Exception) { Toast.makeText(this, "Is phone par voice input nahi mila", Toast.LENGTH_LONG).show() }
+        bubble("Hi boss! Bolo, kya baat karni hai?", false)
+        intent.getStringExtra("q")?.let { send(it, null) }
+        if (intent.getBooleanExtra("mic", false)) listen()
+    }
+
+    private fun listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 3)
+            return
         }
-        if (intent.getBooleanExtra("mic", false)) mic.performClick()
-    }
-
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) tts?.language = Locale("en", "IN")
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 10 && resultCode == RESULT_OK) {
-            val t = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (t != null) send(t)
-        }
-    }
-
-    private fun add(s: String) {
-        log.append(s + "\n\n")
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
-    }
-
-    private fun send(text: String) {
-        val t = text.trim()
-        if (t.isEmpty()) return
-        input.setText("")
-        add("Aap: $t")
-        history.add("user" to t)
-        val snap = history.toList()
+        status.text = "Sun rahi hoon... bolo"
         Thread {
+            val wav = Mic.recordWav(this)
+            if (wav == null) {
+                runOnUiThread { status.text = "Kuch sunai nahi diya, dobara try karo" }
+                return@Thread
+            }
+            runOnUiThread { status.text = "Samajh rahi hoon..." }
             try {
-                val reply = Brain.reply(this, snap)
+                val t = Brain.transcribe(this, wav)
                 runOnUiThread {
-                    history.add("model" to reply)
-                    add("Hayat: $reply")
-                    tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "h")
+                    status.text = ""
+                    if (t.isBlank()) status.text = "Samajh nahi aaya, dobara bolo" else send(t, null)
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                    history.removeAt(history.size - 1)
-                    add("Error: ${e.message}")
-                }
+                runOnUiThread { status.text = "Error: ${e.message}" }
             }
         }.start()
     }
 
-    override fun onDestroy() {
-        tts?.shutdown()
-        super.onDestroy()
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 3 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) listen()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 11 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            Thread {
+                val jpg = loadJpeg(uri)
+                runOnUiThread {
+                    if (jpg == null) {
+                        status.text = "Photo khul nahi payi"
+                    } else {
+                        val q = input.text.toString().trim().ifEmpty { "Is photo mein kya hai? Batao." }
+                        send(q, jpg)
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun loadJpeg(uri: Uri): ByteArray? {
+        return try {
+            val opt = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opt) }
+            var s = 1
+            while (opt.outWidth / s > 1600 || opt.outHeight / s > 1600) s *= 2
+            val o2 = BitmapFactory.Options().apply { inSampleSize = s }
+            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) }
+                ?: return null
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            out.toByteArray()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun send(text: String, image: ByteArray?) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        input.setText("")
+        bubble(if (image != null) "\uD83D\uDCF7 $t" else t, true)
+        val th = bubble("Hayat soch rahi hai...", false)
+        history.add("user" to t)
+        val snap = history.toList()
+        Thread {
+            try {
+                val raw = Brain.reply(this, snap, image)
+                val say = Actions.strip(raw)
+                runOnUiThread {
+                    list.removeView(th)
+                    history.add("model" to say)
+                    bubble(say, false)
+                    Actions.run(this, raw)
+                }
+                Voice.speak(this, say)
+                runOnUiThread {
+                    status.text = if (Voice.lastError.isEmpty()) "" else "Awaaz: " + Voice.lastError.take(120)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    list.removeView(th)
+                    history.removeAt(history.size - 1)
+                    bubble("Error: ${e.message}", false)
+                }
+            }
+        }.start()
     }
 }
