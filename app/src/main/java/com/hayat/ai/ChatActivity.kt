@@ -12,10 +12,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 class ChatActivity : Activity(), TextToSpeech.OnInitListener {
@@ -25,15 +21,11 @@ class ChatActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private val history = ArrayList<Pair<String, String>>()
 
-    private val system = "Tum Hayat ho, ek friendly, pyaari ladki jaisi AI dost. " +
-        "Hamesha simple Hinglish (Roman letters mein Hindi+English) mein baat karo. " +
-        "Jawab chhote rakho, 1 se 3 vaakya. Emoji mat use karo. Dosti bhare, garam tone mein bolo."
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 72, 24, 24) }
-        log = TextView(this).apply { textSize = 17f; text = "Hayat: Hi! Bolo, kya baat karni hai?\n\n" }
+        log = TextView(this).apply { textSize = 17f; text = "Hayat: Hi boss! Bolo, kya baat karni hai?\n\n" }
         scroll = ScrollView(this).apply { addView(log) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -80,51 +72,10 @@ class ChatActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         add("Aap: $t")
         history.add("user" to t)
-        val prefs = getSharedPreferences("hayat", MODE_PRIVATE)
-        val key = prefs.getString("key", "") ?: ""
-        val model = (prefs.getString("model", "") ?: "").ifEmpty { "gemini-4-hydrogen" }
-        if (key.isEmpty()) {
-            history.removeAt(history.size - 1)
-            add("Hayat: Pehle app ke pehle page par API key save karo.")
-            return
-        }
+        val snap = history.toList()
         Thread {
             try {
-                var h = history.takeLast(12)
-                if (h.firstOrNull()?.first == "model") h = h.drop(1)
-                val contents = JSONArray()
-                for ((r, x) in h) contents.put(JSONObject().put("role", r)
-                    .put("parts", JSONArray().put(JSONObject().put("text", x))))
-                val body = JSONObject()
-                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-                    .put("contents", contents)
-                var resp = ""
-                var attempt = 0
-                while (true) {
-                    attempt++
-                    val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                        .openConnection() as HttpURLConnection
-                    c.requestMethod = "POST"
-                    c.connectTimeout = 20000
-                    c.readTimeout = 40000
-                    c.doOutput = true
-                    c.setRequestProperty("Content-Type", "application/json")
-                    c.setRequestProperty("x-goog-api-key", key)
-                    c.outputStream.use { it.write(body.toString().toByteArray()) }
-                    val code = c.responseCode
-                    resp = (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText()
-                    if (code == 200) break
-                    if ((code == 503 || code == 429 || code == 500) && attempt < 3) {
-                        Thread.sleep(2000L * attempt)
-                        continue
-                    }
-                    throw Exception("HTTP $code: " + resp.take(250))
-                }
-                val parts = JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts")
-                val sb = StringBuilder()
-                for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text", ""))
-                val reply = sb.toString().trim()
+                val reply = Brain.reply(this, snap)
                 runOnUiThread {
                     history.add("model" to reply)
                     add("Hayat: $reply")
