@@ -54,6 +54,7 @@ class ChatActivity : Activity(), TextToSpeech.OnInitListener {
             try { startActivityForResult(i, 10) }
             catch (e: Exception) { Toast.makeText(this, "Is phone par voice input nahi mila", Toast.LENGTH_LONG).show() }
         }
+        if (intent.getBooleanExtra("mic", false)) mic.performClick()
     }
 
     override fun onInit(status: Int) {
