@@ -7,6 +7,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,7 +27,16 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), SensorEventListener {
+    private lateinit var img: ImageView
+    private lateinit var glowC: View
+    private lateinit var glowP: View
+    private lateinit var ground: View
+    private lateinit var cardsRow: LinearLayout
+    private var sm: SensorManager? = null
+    private var baseY = Float.NaN
+    private var tx = 0f
+    private var ty = 0f
     private lateinit var greet: TextView
     private lateinit var dateV: TextView
     private lateinit var dayV: TextView
@@ -91,16 +104,46 @@ class MainActivity : Activity() {
         col.addView(greet, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         col.addView(tv("Ready when you are", 12f, gray))
 
-        val img = ImageView(this)
+        val stage = FrameLayout(this)
+        fun glow(sizeDp: Int, color: String): View = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dp(sizeDp / 2).toFloat()
+                colors = intArrayOf(Color.parseColor(color), Color.parseColor("#00000000"))
+            }
+        }
+        glowC = glow(300, "#7700E5FF")
+        glowP = glow(220, "#66FF4DA6")
+        stage.addView(glowC, FrameLayout.LayoutParams(dp(300), dp(300), Gravity.CENTER))
+        stage.addView(glowP, FrameLayout.LayoutParams(dp(220), dp(220), Gravity.CENTER))
+        ground = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#5500E5FF"))
+            }
+        }
+        stage.addView(ground, FrameLayout.LayoutParams(dp(170), dp(20), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(4) })
+        img = ImageView(this)
         img.setImageResource(R.drawable.girl)
         img.scaleType = ImageView.ScaleType.FIT_CENTER
+        img.cameraDistance = 8000f * resources.displayMetrics.density
         img.setOnClickListener { chat(false) }
-        col.addView(img, LinearLayout.LayoutParams(-1, 0, 1f))
+        stage.addView(img, FrameLayout.LayoutParams(-1, -1))
+        col.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
         ObjectAnimator.ofFloat(img, "translationY", 0f, -dp(10).toFloat()).apply {
             duration = 2200
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
             start()
+        }
+        for (g in listOf(glowC, glowP)) {
+            ObjectAnimator.ofFloat(g, "alpha", 0.55f, 1f).apply {
+                duration = 2600
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                start()
+            }
         }
 
         dateV = tv("", 20f, white, true)
@@ -108,6 +151,7 @@ class MainActivity : Activity() {
         notifV = tv("", 20f, white, true)
         val moodV = tv("Happy", 20f, Color.parseColor("#FF4DA6"), true)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        cardsRow = row
         fun addCard(c: View, last: Boolean) {
             val lp = LinearLayout.LayoutParams(0, -2, 1f)
             if (!last) lp.rightMargin = dp(8)
@@ -206,5 +250,35 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        sm = getSystemService(SENSOR_SERVICE) as SensorManager
+        val acc = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (acc != null) sm?.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        sm?.unregisterListener(this)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    override fun onSensorChanged(e: SensorEvent) {
+        if (e.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        if (baseY.isNaN()) baseY = e.values[1]
+        val nx = (-e.values[0] / 5f).coerceIn(-1f, 1f)
+        val ny = ((e.values[1] - baseY) / 5f).coerceIn(-1f, 1f)
+        tx += (nx - tx) * 0.08f
+        ty += (ny - ty) * 0.08f
+        val d = resources.displayMetrics.density
+        img.translationX = tx * 14f * d
+        img.rotationY = -tx * 12f
+        img.rotationX = ty * 8f
+        glowC.translationX = -tx * 10f * d
+        glowC.translationY = -ty * 10f * d
+        glowP.translationX = tx * 22f * d
+        glowP.translationY = ty * 10f * d
+        ground.translationX = tx * 6f * d
+        cardsRow.translationX = tx * 4f * d
+        greet.translationX = tx * 3f * d
     }
 }
